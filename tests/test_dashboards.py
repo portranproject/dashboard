@@ -462,6 +462,8 @@ def test_performance_overhead_row():
     node = row["노드"]
     assert '노드: "CU"' in node["targets"][0]["query"]
     assert all(o["matcher"]["options"] != "노드" for o in node["fieldConfig"]["overrides"])
+    # '마지막 수신'은 뺐다 — 늘 4~7초(구간 3초 + 수집 지연 + 도착 뒤 0~3초)로 보여 헷갈렸다(사용자 요청 12/01)
+    assert "마지막 수신" not in json.dumps(node, ensure_ascii=False)
     # 시간 그래프는 노드로 나누지 않는다 — 이름이 바뀔 때마다 범례가 둘씩 나왔다(11/16·11/20). 계열 하나라 범례는 숨김,
     # 점선(코어 수·전체 메모리)과 '그 밖' 쌓기는 없앴다(사용자 요청 11/20)
     series = {"CPU 사용률(전체)": ("CPU 사용률", "percent"), "CPU 사용률(분석 엔진)": ("분석 엔진", "percent"),

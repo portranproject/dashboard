@@ -61,6 +61,8 @@
 
 **2026-11-20** — 관제 '칸 일부 없음'을 세션 보고 주기로 판정(D214 — 11/13~11/15 1,000 ms 세션의 잘못된 줄무늬), 성능 노드를 늘 CU 하나로(D215 — `p4-e2e`로 보이던 것), CPU·메모리 패널을 '(전체)'·'(분석 엔진)'으로 — 브랜치 `fix/overhead-panels-partial-period`
 
+**2026-12-01** — 성능 노드 칸에서 '마지막 수신' 삭제(D225), 수집 지연 KPM 1.0~1.4초의 원인 조사(전송기 1초 묶음) — 브랜치 `fix/remove-node-last-received`
+
 ---
 
 ## 열린 항목
@@ -1621,3 +1623,17 @@ PR은 모두 `<브랜치>` → `dev` 다음 `dev` → `main`(Create a merge comm
 | 더한 것 (같은 브랜치, 사용자 요청 11/27 "출처에서 샘플은 없애도 될듯") | 출처 선택지에서 '샘플'(`sample`)도 삭제(두 대시보드) — 남은 선택지 AWS·On-Premise·재생. 탐지 쪽 샘플을 넣는 안내 명령(README '개발·시연 데이터'·collector 파일 입력, CLAUDE.md 7·11절, `collector/collector.py` 설명)을 `--env replay`(replay 기본값)로 바꿈. `tests/test_dashboards.py` 선택지, `docs/dashboard-design.md` 1절, `grafana/query_timing.py` 도움말. 테스트 안의 `sample`은 저장할 때 붙이는 출처 값일 뿐이라 그대로 |
 | 결정 사항 (더함) | **D224** 출처 '샘플' 삭제(사용자 요청) — 실측이 꾸준히 들어와 서버에서 고를 일이 없고, 시연 백업은 '재생'. 샘플은 이제 `replay`로 넣는다(재생 표시 `~r<시각>`가 붙어 녹화 재생과 겹치지 않음). InfluxDB의 `sample` 데이터(11/09 연동 시험 등)는 지우지 않음 |
 | 확인 결과 | `python grafana/build.py --check` 통과, `pytest` 전체 612 passed(로컬 InfluxDB·Grafana 포함, 건너뜀 없음). 로컬 Grafana에 새 알림 파일을 reload → 규칙 4개 `health ok`, 템플릿 `portran` 읽힘, `alert-rules-match.py` 끝 코드 0. 서버 규칙 목록으로 비교 도구 시험: `main` 파일과 같음(0), 이 브랜치 파일과는 공격 규칙 둘이 다름(1). Slack 메시지가 실제로 오는지는 아직 안 봄(배포 뒤 다음 공격·이상 유형 경보로 확인). Reviewer 검증 없음(역할 분리 꺼짐) |
+
+## 성능 노드 칸 '마지막 수신' 삭제, 수집 지연 원인 조사 (2026-12-01, 브랜치 `fix/remove-node-last-received`)
+
+사용자 질문(12/01): ① 경보 지연은 괜찮은데 KPM 지연이 1초를 넘는다 — 데이터가 쌓여 탐지 쪽·대시보드 쪽이 느려진 건가 ② 노드 칸 '마지막 수신'이 왜 5~7초로 찍히나 → 사용자 요청 "마지막 수신 그냥 없애자"
+
+| 구분 | 내용 |
+|---|---|
+| 조사 ① 수집 지연 (AWS 읽기만) | `ingest_delay` `env=aws`를 시간대별로: 상시 KPM2 한 시간 평균이 12/01 03시~15시 내내 1.19~1.21초, 최대 1.4초 안팎 — 시간이 갈수록 늘지 않아 '쌓여서 느려짐'이 아니다. 최근 3시간 KPM2 795개 중 792개가 1.0~1.4초(바닥이 정확히 1000 ms), overhead도 같음. 원인은 탐지 레포 `tools/dashboard_sender.py`: 묶음은 첫 줄을 읽고 `batch_interval_ms`(`config/sender.json` 1000) 뒤에 닫힘 — 상시 KPM2 줄은 3초마다 하나라 늘 묶음의 첫 줄이 돼 1초를 다 기다린다. 더해지는 것: 3초 칸은 다음 칸의 0.1초 원본 줄이 와야 닫힘(약 100 ms), 파일 확인 `poll_ms` 200(0~200 ms). 경보는 근거 줄이 이미 시작한 묶음에 올라타 덜 기다림(최근 3시간 31건 중 10건 1초 미만). 받은 시각은 InfluxDB 쓰기 전에 찍어(`collector/collector.py` `handle_request`) 저장 시간은 숫자에 들어가지 않는다. 12/01 0~2시에 KPM2 지연 최대 51분 — 테스트베드를 켤 때 밀린 줄을 한꺼번에 보낸 것으로 보임(추정), 24시간 범위의 p95·p99를 키운다 |
+| 조사 ① 덧붙임 — `batch_interval_ms`를 낮추면 | 기능은 그대로(경보·근거가 다른 요청으로 갈라져도 세션을 나중에 채움 — `test_session_is_backfilled_when_evidence_comes_in_later_request`, 칸 묶기·중복 키는 묶음과 무관, 밀리면 500줄 묶음으로 바로 나가 요청이 폭주하지 않음). 늘어나는 것: 경보 중 요청 초당 약 1번 → 100 ms면 5~10번. 전송기는 요청마다 HTTPS 연결을 새로 맺고(`_post`), 한 스레드에서 응답을 기다리며, collector는 모든 요청을 스레드 하나에서 차례로 InfluxDB에 쓴다(t3.small). 100 ms여도 KPM 지연은 약 0.25~0.5초(칸 닫힘·poll이 남음), 화면은 관제 5초 새로고침이 더해져 체감 차이 작음. 권장: 그대로(설계값으로 설명), 줄이려면 200 ms 정도 — 탐지 쪽 설정이라 탐지 쪽이 정함 |
+| 조사 ② 마지막 수신 | `now() − 마지막 overhead 점 시각(t_start_ms)` = 구간 3초 + 수집 지연 약 1.2초 + 마지막 줄 도착 뒤 0~3초 → 4.0~7.4초, 소수 없이 4~7초. 정상 값이었다 |
+| 한 일 | `grafana/build.py`: 성능 '노드' 칸에서 '마지막 수신' 열·단위·색 기준(30초 빨강)·열 순서를 빼고, 쓰지 않게 된 `OVERHEAD_STALE_S`를 지움. 설명에서도 뺌. `grafana/dashboards/performance.json` 다시 만듦. `tests/test_dashboards.py`: 노드 칸에 '마지막 수신'이 없는지 검사 한 줄. 문서: `CLAUDE.md` 9.2, `README.md` 성능 표, `docs/dashboard-design.md` 3절 그림·표 |
+| 결정 사항 | **D225** 성능 노드 칸의 '마지막 수신'을 없앤다(사용자 요청 12/01) — 데이터 시각 기준이라 정상일 때도 4~7초로 보여 뜻이 헷갈렸다. 수집이 멈춘 것은 Slack '수집 멈춤'(5분)이 알린다. 팀원 확인 불필요 |
+| 확인 결과 | `python grafana/build.py --check` 통과. `pytest` 593 passed, 19 skipped — Docker Desktop이 꺼져 로컬 InfluxDB·Grafana 테스트는 건너뜀(실제 InfluxDB·Grafana 테스트는 못 돌림). 대신 새 노드 쿼리를 AWS Grafana에 읽기로 한 번 실행: `CU · 4 · 8153268224`(7.59 GiB), 열 3개. 화면은 보지 않음. Reviewer 검증 없음(역할 분리 꺼짐) |
+| 남은 일 | 커밋·push·PR(사용자 확인). 원하면 탐지 쪽에 `batch_interval_ms` 조정 여부 전달 |

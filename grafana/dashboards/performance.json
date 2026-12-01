@@ -114,7 +114,7 @@
       "id": 2,
       "type": "stat",
       "title": "노드",
-      "description": "overhead를 보내는 노드와 코어 수·전체 메모리(마지막 값). overhead는 늘 CU의 분석 엔진이 보내 노드는 CU로 보인다 (node_id는 분석 엔진을 실행할 때 붙인 이름이라 p4-cu·p4-e2e 등으로 바뀌어 와서 쓰지 않는다). 마지막 수신 = 마지막 3초 구간이 시작한 뒤 지난 시간(데이터 시각 기준) — 30초를 넘으면 빨강. 화면 시간 범위와 상관없이 최근 30일에서 찾는다",
+      "description": "overhead를 보내는 노드와 코어 수·전체 메모리(마지막 값). overhead는 늘 CU의 분석 엔진이 보내 노드는 CU로 보인다 (node_id는 분석 엔진을 실행할 때 붙인 이름이라 p4-cu·p4-e2e 등으로 바뀌어 와서 쓰지 않는다). 화면 시간 범위와 상관없이 최근 30일에서 찾는다",
       "datasource": {
         "type": "influxdb",
         "uid": "portran-influxdb"
@@ -132,7 +132,7 @@
             "uid": "portran-influxdb"
           },
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"overhead\" and r.env == \"${source}\" and (r._field == \"cpu_count\" or r._field == \"mem_total_bytes\"))\n  |> group(columns: [\"node\", \"_field\"])\n  |> last()\n  |> group(columns: [\"node\"])\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: r._time, 노드: \"CU\",\n      코어: if exists r.cpu_count then r.cpu_count else 0,\n      메모리: if exists r.mem_total_bytes then r.mem_total_bytes else 0,\n      \"마지막 수신\": float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> group()\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> drop(columns: [\"_time\"])"
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"overhead\" and r.env == \"${source}\" and (r._field == \"cpu_count\" or r._field == \"mem_total_bytes\"))\n  |> group(columns: [\"node\", \"_field\"])\n  |> last()\n  |> group(columns: [\"node\"])\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: r._time, 노드: \"CU\",\n      코어: if exists r.cpu_count then r.cpu_count else 0,\n      메모리: if exists r.mem_total_bytes then r.mem_total_bytes else 0}))\n  |> group()\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> drop(columns: [\"_time\"])"
         }
       ],
       "fieldConfig": {
@@ -153,44 +153,6 @@
               {
                 "id": "unit",
                 "value": "bytes"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "마지막 수신"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "s"
-              },
-              {
-                "id": "decimals",
-                "value": 0
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "green",
-                      "value": null
-                    },
-                    {
-                      "color": "red",
-                      "value": 30
-                    }
-                  ]
-                }
               }
             ]
           }
@@ -223,8 +185,7 @@
             "indexByName": {
               "노드": 0,
               "코어": 1,
-              "메모리": 2,
-              "마지막 수신": 3
+              "메모리": 2
             }
           }
         }

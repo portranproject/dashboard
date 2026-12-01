@@ -898,7 +898,6 @@ OVERHEAD = 'r._measurement == "overhead"'
 # (D215). node_id는 분석 엔진을 실행할 때 붙인 이름(--node 또는 호스트 이름)이라 cu → p4-cu → p4-e2e로 바뀌어 왔고,
 # 탐지 쪽 전송기는 hello의 node_id만 cu로 바꾸고 overhead 줄은 그대로 보낸다(detection dashboard_sender.py). 한 출처 안에서
 # 이름이 다른 노드가 같은 시각에 보낸 적은 없다(AWS 30일 확인, 11/20). 이름이 바뀔 때마다 범례가 둘씩 나왔다(11/16·11/20)
-OVERHEAD_STALE_S = 30  # 마지막 overhead가 이보다 오래되면 '수신 멈춤'으로 칠한다(3초 구간 10개)
 # 노드·CPU/메모리 평균 사용률 칸의 글자 크기(px) — 자동이면 칸 폭·값 수에 따라 달라져 요약 칸 숫자가 노드 칸보다 훨씬 컸다(사용자 요청 11/20)
 OVERHEAD_STAT_TEXT = {"titleSize": 14, "valueSize": 24}
 
@@ -951,8 +950,7 @@ from(bucket: v.defaultBucket)
   |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
   |> map(fn: (r) => ({{_time: r._time, 노드: "CU",
       코어: if exists r.cpu_count then r.cpu_count else 0,
-      메모리: if exists r.mem_total_bytes then r.mem_total_bytes else 0,
-      "마지막 수신": float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}}))
+      메모리: if exists r.mem_total_bytes then r.mem_total_bytes else 0}}))
   |> group()
   |> sort(columns: ["_time"], desc: true)
   |> limit(n: 1)
@@ -961,19 +959,15 @@ from(bucket: v.defaultBucket)
     b.add("stat", "노드", 0, 8, 4, [target(node_info)],
           "overhead를 보내는 노드와 코어 수·전체 메모리(마지막 값). overhead는 늘 CU의 분석 엔진이 보내 노드는 CU로 보인다 "
           "(node_id는 분석 엔진을 실행할 때 붙인 이름이라 p4-cu·p4-e2e 등으로 바뀌어 와서 쓰지 않는다). "
-          "마지막 수신 = 마지막 3초 구간이 "
-          f"시작한 뒤 지난 시간(데이터 시각 기준) — {OVERHEAD_STALE_S}초를 넘으면 빨강. 화면 시간 범위와 상관없이 최근 30일에서 찾는다",
+          "화면 시간 범위와 상관없이 최근 30일에서 찾는다",
+          # '마지막 수신'(마지막 3초 구간 시작 뒤 지난 초)은 뺐다 — 구간 3초 + 수집 지연 약 1.2초 + 도착 뒤 0~3초라
+          # 늘 4~7초로 보여 뜻이 헷갈렸다(사용자 요청 12/01). 수집이 멈춘 것은 Slack '수집 멈춤'이 알린다
           field_config={"defaults": {"color": TEXT_COLOR, "noValue": "overhead 없음"},
-                        "overrides": [override("메모리", ("unit", "bytes")),
-                                      override("마지막 수신", ("unit", "s"), ("decimals", 0),
-                                               ("color", {"mode": "thresholds"}),
-                                               ("thresholds", {"mode": "absolute", "steps": [
-                                                   {"color": "green", "value": None},
-                                                   {"color": "red", "value": OVERHEAD_STALE_S}]}))]},
+                        "overrides": [override("메모리", ("unit", "bytes"))]},
           options={**stat_options("/.*/"), "text": OVERHEAD_STAT_TEXT},
           transformations=[{"id": "organize", "options": {  # map의 열 순서는 정해져 있지 않다
               "excludeByName": {}, "renameByName": {},
-              "indexByName": {name: i for i, name in enumerate(["노드", "코어", "메모리", "마지막 수신"])}}}])
+              "indexByName": {name: i for i, name in enumerate(["노드", "코어", "메모리"])}}}])
 
     summary = f'''
 import "array"

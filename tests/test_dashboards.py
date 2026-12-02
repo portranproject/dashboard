@@ -122,8 +122,10 @@ def test_monitoring_layout():
     # 세션 시작(hello)과 DU·CU 재시작(f1_evt)은 색이 달라야 구분된다
     colors = {a["name"]: a["iconColor"] for a in d["annotations"]["list"]}
     assert colors["세션 시작"] != colors["DU·CU 재시작"]
-    # 주석은 늘 켜 두고 위쪽 토글은 숨긴다(사용자 요청 11/16)
-    assert all(a["enable"] and a["hide"] for a in d["annotations"]["list"])
+    # 주석은 늘 켜 두고 위쪽 토글은 숨긴다(사용자 요청 11/16). DU·CU 재시작만 위쪽에 스위치를 보인다(12/02, D226)
+    assert all(a["enable"] for a in d["annotations"]["list"])
+    shown = [a["name"] for a in d["annotations"]["list"] if not a["hide"]]
+    assert shown == ["DU·CU 재시작"]
     # 경보 고르기 칸도 숨긴다(11/16) — 경보 목록 행 링크(var-alert_id)로 고른다
     hidden = {v["name"]: v["hide"] for v in d["templating"]["list"]}
     assert hidden == {"source": 0, "cell": 0, "alert_id": 2}

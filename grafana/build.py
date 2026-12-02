@@ -334,13 +334,15 @@ def query_variable(name: str, label: str, query: str, multi: bool = False, inclu
     return v
 
 
-def annotation(name: str, query: str, color: str, panel_ids: list[int], region: bool = False) -> dict:
+def annotation(name: str, query: str, color: str, panel_ids: list[int], region: bool = False,
+               toggle: bool = False) -> dict:
     mappings = {"time": {"source": "field", "value": "_time"}, "text": {"source": "field", "value": "text"},
                 "tags": {"source": "field", "value": "tags"}}
     if region:
         mappings["timeEnd"] = {"source": "field", "value": "timeEnd"}
-    # 늘 켜 두고 위쪽 토글은 숨긴다(11/16 사용자 결정 — 변수 줄을 간단하게)
-    return {"name": name, "datasource": DS, "enable": True, "hide": True, "iconColor": color,
+    # 늘 켜 두고 위쪽 토글은 숨긴다(11/16 사용자 결정 — 변수 줄을 간단하게). toggle이면 위쪽 변수 줄(셀 옆)에
+    # 켜기·끄기 스위치를 보인다(D226). 처음 열면 켜져 있다
+    return {"name": name, "datasource": DS, "enable": True, "hide": not toggle, "iconColor": color,
             "target": {"datasource": DS, "refId": "Anno", "query": query.strip("\n")}, "mappings": mappings,
             "filter": {"exclude": False, "ids": panel_ids}}
 
@@ -383,7 +385,7 @@ def monitoring() -> dict:
                  "상시 KPM2(TeleRAN Table II) — 셀마다 3초 칸, 긴 시간 범위에서는 3초 배수 구간의 합(막대 하나 = 구간 하나). "
                  "위쪽 셀 선택으로 거른다. "
                  "셀에 무슨 일이 일어나고 있나. UE 컨텍스트 고갈 공격(1단계)은 시도와 무응답이 함께 솟고 성공은 그대로다. "
-                 "회색 영역 = 데이터 없음(gap)·칸 일부 없음, 파란 세로선 = 분석 엔진 세션 시작(hello), 보라 세로선 = DU·CU 재시작(f1_evt)."
+                 "회색 영역 = 데이터 없음(gap)·칸 일부 없음, 파란 세로선 = 분석 엔진 세션 시작(hello), 보라 세로선 = DU·CU 재시작(f1_evt — 위쪽 'DU·CU 재시작' 스위치로 끄고 켠다)."
                  + ALERT_HOVER_NOTE,
                  field_config={"defaults": {"unit": "none", "min": 0,
                                             "displayName": "${__field.name} · 셀 ${__field.labels.cell}",
@@ -809,7 +811,8 @@ from(bucket: v.defaultBucket)
         annotation("데이터 없음 (gap)", gaps, "rgba(128, 128, 128, 0.25)", kpm_panels, region=True),
         annotation("칸 일부 없음", partial, "rgba(128, 128, 128, 0.12)", kpm_panels, region=True),
         annotation("세션 시작", sessions, "rgba(31, 120, 193, 1)", kpm_panels),
-        annotation("DU·CU 재시작", restarts, "rgba(163, 82, 204, 1)", kpm_panels),
+        # DU·CU 재시작만 위쪽 셀 옆에 켜고 끄는 스위치를 둔다(사용자 요청 12/02, D226)
+        annotation("DU·CU 재시작", restarts, "rgba(163, 82, 204, 1)", kpm_panels, toggle=True),
         annotation("근거 데이터 없음 (gap)", ev_gaps, "rgba(128, 128, 128, 0.25)", [ev_bars["id"]], region=True),
     ]
     return dashboard("portran-monitoring", "PortRAN 관제",

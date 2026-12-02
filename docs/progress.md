@@ -63,6 +63,8 @@
 
 **2026-12-01** — 성능 노드 칸에서 '마지막 수신' 삭제(D225), 수집 지연 KPM 1.0~1.4초의 원인 조사(전송기 1초 묶음) — 브랜치 `fix/remove-node-last-received`
 
+**2026-12-02** — 관제 위쪽 셀 옆에 DU·CU 재시작(보라 세로선) 켜고 끄는 스위치(D226) — 브랜치 `fix/restart-annotation-toggle`
+
 ---
 
 ## 열린 항목
@@ -1637,3 +1639,14 @@ PR은 모두 `<브랜치>` → `dev` 다음 `dev` → `main`(Create a merge comm
 | 결정 사항 | **D225** 성능 노드 칸의 '마지막 수신'을 없앤다(사용자 요청 12/01) — 데이터 시각 기준이라 정상일 때도 4~7초로 보여 뜻이 헷갈렸다. 수집이 멈춘 것은 Slack '수집 멈춤'(5분)이 알린다. 팀원 확인 불필요 |
 | 확인 결과 | `python grafana/build.py --check` 통과. `pytest` 593 passed, 19 skipped — Docker Desktop이 꺼져 로컬 InfluxDB·Grafana 테스트는 건너뜀(실제 InfluxDB·Grafana 테스트는 못 돌림). 대신 새 노드 쿼리를 AWS Grafana에 읽기로 한 번 실행: `CU · 4 · 8153268224`(7.59 GiB), 열 3개. 화면은 보지 않음. Reviewer 검증 없음(역할 분리 꺼짐) |
 | 남은 일 | 커밋·push·PR(사용자 확인). 원하면 탐지 쪽에 `batch_interval_ms` 조정 여부 전달 |
+
+## 관제 DU·CU 재시작 스위치 (2026-12-02, 브랜치 `fix/restart-annotation-toggle`)
+
+사용자 요청(12/02): "관제 대시보드에서 f1_evt 지표로 보여주는 DU,CU 재시작 보라색 점선 끄고 킬 수 있게 상단 셀 토글 옆에 만들어주라"
+
+| 구분 | 내용 |
+|---|---|
+| 한 일 | `grafana/build.py`: `annotation()`에 `toggle` 인자 — 참이면 `hide: false`(Grafana가 위쪽 변수 줄 뒤에 주석 켜기·끄기 스위치를 그림). 'DU·CU 재시작' 주석만 `toggle=True`. 'RRC 연결 시도 · 성공 · 무응답' 패널 설명에 스위치 안내. `grafana/dashboards/monitoring.json` 다시 만듦. `tests/test_dashboards.py`: 위쪽에 보이는 주석이 'DU·CU 재시작' 하나뿐인지 검사. 문서: `CLAUDE.md` 9.1 변수 줄, `README.md` 관제 설명, `docs/dashboard-design.md` 2절 |
+| 결정 사항 | **D226** DU·CU 재시작 주석만 위쪽 토글을 보인다(D189의 예외, 사용자 요청 12/02). 처음 열면 켜져 있고(`enable: true`), 끈 상태는 그 화면에서만 유지된다(페이지를 다시 열면 다시 켜짐 — Grafana 주석 토글은 URL에 남지 않음). 나머지 주석(데이터 없음·칸 일부 없음·세션 시작·근거 데이터 없음)은 그대로 숨김. 팀원 확인 불필요 |
+| 확인 결과 | `python grafana/build.py --check` 통과. `pytest tests/test_dashboards.py tests/test_dashboard_flux.py` 44 passed, 18 skipped — Docker를 쓸 수 없어 로컬 InfluxDB·Grafana 테스트는 건너뜀(주석 쿼리는 바뀌지 않음). 실제 Grafana 화면에서 스위치 위치는 보지 않음 — 배포 뒤 확인. Reviewer 검증 없음(역할 분리 꺼짐) |
+| 남은 일 | 커밋·push·PR(사용자 확인), 배포 뒤 스위치가 셀 옆에 보이는지 확인 |
